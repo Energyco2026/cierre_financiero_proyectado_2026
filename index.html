@@ -2226,6 +2226,7 @@ async function loadData(){
         try{const cr=await readAll("forecast_crm_ventas",["lead_id"]);STATE.crm=cr.data||[];}catch(e){STATE.crm=[];STATE.crmError=e.message;}
         try{const ai=await readAll("forecast_analitica_info",["analitica_id"]);STATE.analiticaInfo=new Map((ai.data||[]).map(x=>[String(x.analitica_id),x]));}catch(e){STATE.analiticaInfo=new Map();}
         try{const oc=await readAll("ordenes_compra",["id"]);STATE.ocs=oc.data||[];STATE.ocsError=null;}catch(e){STATE.ocs=[];STATE.ocsError=e.message;}
+        try{const cp=await readAll("oc_categoria_compromisos_auto",["id"]);STATE.ocComp={};for(const r of cp.data||[]){const k=String(r.oc_id);(STATE.ocComp[k]??={saldo:0,rubros:[]});STATE.ocComp[k].saldo+=number(r.monto_comprometido);if(r.rubro&&!STATE.ocComp[k].rubros.includes(r.rubro))STATE.ocComp[k].rubros.push(r.rubro);}STATE.ocCompAt=(cp.data||[])[0]?.actualizado_en||null;}catch(e){STATE.ocComp=null;}
         try{const nm=await readAll("forecast_proyecto_nombre",["proyecto_codigo"]);STATE.names=Object.fromEntries((nm.data||[]).map(r=>[r.proyecto_codigo,r.nombre]));}catch(e){STATE.names={};}
         await cargarContratosReales();
         STATE.projects =
@@ -4782,9 +4783,24 @@ function ocsHtml(code){
  const ocs=ocsDeProyecto(code);
  if(!ocs.length)return '<p class="report-note">No hay órdenes de compra registradas para esta PO.</p>';
  const monto=o=>o.total_sin_iva!=null&&o.total_sin_iva!==''?number(o.total_sin_iva):number(o.total);
- return '<h4 style="margin:14px 0 6px">Órdenes de compra de la PO · '+ocs.length+'</h4><div class="table-wrap" style="max-height:260px"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Estado</th><th>Total OC</th><th></th></tr></thead><tbody>'
-  +ocs.map(o=>'<tr><td>'+escapeHtml(String(o.fecha_orden||'').slice(0,10))+'</td><td style="white-space:normal">'+escapeHtml(o.proveedor||'')+(o.referencia_proveedor?' <small class="report-note">· '+escapeHtml(o.referencia_proveedor)+'</small>':'')+'</td><td>'+escapeHtml(o.estadoTxt)+'</td><td>'+money(monto(o))+'</td><td>'+(o.odoo_id?'<a class="go-link" href="https://semgroup.odoo.com/mail/view?model=purchase.order&res_id='+encodeURIComponent(o.odoo_id)+'" target="_blank" rel="noopener" title="Abrir la orden de compra en Odoo">Odoo ↗</a>':'')+'</td></tr>').join('')
-  +'</tbody></table></div><p class="report-note" style="margin:6px 0 0">Total de cada OC '+(ocs.some(o=>o.total_sin_iva!=null&&o.total_sin_iva!=='')?'sin IVA':'con IVA')+'. No es el saldo pendiente: el valor de “OC abiertas” de arriba es solo lo que falta facturar.</p>';
+ const comp=STATE.ocComp||{};
+ const saldo=o=>number(comp[String(o.id)]?.saldo);
+ const conSaldo=ocs.filter(o=>saldo(o)>0.005).sort((a,b)=>saldo(b)-saldo(a));
+ const sinSaldo=ocs.filter(o=>!(saldo(o)>0.005));
+ const totSaldo=conSaldo.reduce((a,o)=>a+saldo(o),0);
+ const link=o=>o.odoo_id?'<a class="go-link" href="https://semgroup.odoo.com/mail/view?model=purchase.order&res_id='+encodeURIComponent(o.odoo_id)+'" target="_blank" rel="noopener" title="Abrir la orden de compra en Odoo">Odoo ↗</a>':'';
+ const prov=o=>escapeHtml(o.proveedor||'')+(o.referencia_proveedor?' <small class="report-note">· '+escapeHtml(o.referencia_proveedor)+'</small>':'');
+ const fecha=o=>escapeHtml(String(o.fecha_orden||'').slice(0,10));
+ let h='<h4 style="margin:14px 0 6px">OC abiertas con saldo por facturar · '+conSaldo.length+' · '+money(totSaldo)+'</h4>';
+ if(STATE.ocComp===null)h+='<p class="report-note">No se pudo leer el saldo por OC.</p>';
+ else if(!conSaldo.length)h+='<p class="report-note">Esta PO no tiene OC con saldo pendiente de facturar.</p>';
+ else h+='<div class="table-wrap" style="max-height:320px"><table><thead><tr><th>OC</th><th>Fecha</th><th>Proveedor</th><th>Rubro</th><th>Estado</th><th>Total OC</th><th>Saldo por facturar</th><th></th></tr></thead><tbody>'
+  +conSaldo.map(o=>'<tr><td>'+escapeHtml(o.id||'')+'</td><td>'+fecha(o)+'</td><td style="white-space:normal">'+prov(o)+'</td><td style="white-space:normal">'+escapeHtml((comp[String(o.id)]?.rubros||[]).join(', '))+'</td><td>'+escapeHtml(o.estadoTxt)+'</td><td>'+money(monto(o))+'</td><td><b>'+money(saldo(o))+'</b></td><td>'+link(o)+'</td></tr>').join('')
+  +'<tr style="font-weight:700;background:#eef3f9"><td colspan="6">Total saldo por facturar</td><td>'+money(totSaldo)+'</td><td></td></tr></tbody></table></div>'
+  +'<p class="report-note" style="margin:6px 0 0">Saldo = lo que falta facturar de cada OC (OC bloqueadas excluidas). Revisa con compras cuáles siguen vigentes; las que ya no van deben cancelarse en Odoo para que salgan de aquí al pulsar Actualizar datos. Total de cada OC '+(ocs.some(o=>o.total_sin_iva!=null&&o.total_sin_iva!=='')?'sin IVA':'con IVA')+'.</p>';
+ if(sinSaldo.length)h+='<details style="margin-top:8px"><summary class="report-note" style="cursor:pointer">Otras OC de la PO sin saldo pendiente · '+sinSaldo.length+'</summary><div class="table-wrap" style="max-height:220px"><table><thead><tr><th>OC</th><th>Fecha</th><th>Proveedor</th><th>Estado</th><th>Total OC</th><th></th></tr></thead><tbody>'
+  +sinSaldo.map(o=>'<tr><td>'+escapeHtml(o.id||'')+'</td><td>'+fecha(o)+'</td><td style="white-space:normal">'+prov(o)+'</td><td>'+escapeHtml(o.estadoTxt)+'</td><td>'+money(monto(o))+'</td><td>'+link(o)+'</td></tr>').join('')+'</tbody></table></div></details>';
+ return h;
 }
 function favDetalleHtml(r){
  const {cats,t,enPyg,sinPasar}=resumenCostoProyecto(r);
