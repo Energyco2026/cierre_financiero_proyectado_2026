@@ -2206,7 +2206,7 @@ async function loadData(){
           readAll("forecast_sharepoint_costos_detalle",["proyecto_codigo","id"]),
           readAll("forecast_pyg_analitico",["id"])
         ]);
-        STATE.analytic=analyticRes.data;
+        STATE.analytic=marcarReversasIngreso(analyticRes.data||[]);
         await cargarForecastGuardado();
         try {const budget=await readAll("forecast_fixed_budget",["source_row","period"]);if(budget.error)throw budget.error;STATE.fixedBudget=(budget.data||[]).filter(r=>r.budget_key==="directorio-v2-2026");STATE.budgetLoaded=true;STATE.budgetError=null;}catch(e){STATE.fixedBudget=[];STATE.budgetLoaded=false;STATE.budgetError=e.message||"No se pudo cargar el presupuesto";}
         const years=[...new Set(STATE.analytic.map(r=>String(r.fecha).slice(0,4)))].sort();
@@ -3609,6 +3609,18 @@ function ledgerMonthly(){
   if(bucket==="income")row.ingresos-=amount;else if(bucket==="cost")row.costo_directo+=amount;else row.gastos+=amount;
  }
  return [...groups.values()].map(r=>({...r,resultado:r.ingresos-r.costo_directo-r.gastos})).sort((a,b)=>a.mes.localeCompare(b.mes));
+}
+
+// Separa en el P&G las reversas de reconocimiento de ingreso (asientos MISC "Reversión ... ingreso") en una línea propia,
+// para ver la facturación 2026 y la reversa del reconocimiento por separado. El total de ingresos no cambia.
+const CTA_REV_ING='401REV';
+function marcarReversasIngreso(rows){
+ for(const r of rows){
+  if(!["income","income_other"].includes(r.tipo_cuenta))continue;
+  const t=String(r.ref||'')+' '+String(r.move_name||'');
+  if(/revers/i.test(t)&&/ingreso/i.test(t)){r.cuenta_codigo_odoo=r.cuenta_codigo;r.cuenta_nombre_odoo=r.cuenta_nombre;r.cuenta_codigo=CTA_REV_ING;r.cuenta_nombre='Reversas de reconocimiento de ingreso (cuentas '+(r.cuenta_codigo_odoo||'')+')';}
+ }
+ return rows;
 }
 function accountingBucket(r){
  const code=String(r.cuenta_codigo||"");
