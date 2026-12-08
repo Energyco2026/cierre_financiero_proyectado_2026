@@ -1845,7 +1845,7 @@ td.fav-com-td{white-space:normal!important}
    CORTE DEL REAL ODOO — único valor a cambiar cada mes
    (último mes cerrado contablemente en Odoo)
 ========================================================= */
-const CORTE_MES='2026-10';
+const CORTE_MES='2026-11';
 const CORTE_N=Number(CORTE_MES.slice(5));                       // meses con real (10 = ene–oct)
 const CORTE_FECHA=CORTE_MES+'-'+String(new Date(Number(CORTE_MES.slice(0,4)),CORTE_N,0).getDate()).padStart(2,'0');
 const MES_ABR=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
