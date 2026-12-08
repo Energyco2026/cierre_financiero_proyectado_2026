@@ -1551,6 +1551,7 @@ td.fav-com-td{white-space:normal!important}
                   <tfoot id="favFoot"></tfoot>
                 </table></div>
                 <p id="favNota" class="report-note"></p>
+                <div id="favActivo" style="margin-top:18px"></div>
 
                 <div id="ppaSeccion" class="card-title" style="margin-top:30px"><h3>Contratos PPA · venta de energía</h3><small id="ppaResumen"></small></div>
                 <p class="report-note">En un PPA la planta es de ENERGYCONTROL: <b>no se reconoce ingreso por avance de obra</b>, sino la energía vendida cada mes. <b>Ingreso mensual</b> = kWh/año × disponibilidad × tarifa ÷ 12 (puedes escribir otro valor). Solo se proyecta <span class="t-fc">Nov–Dic</span> desde el mes de inicio de operación; <span class="t-real">ene–oct</span> ya está en Odoo. Una PO registrada aquí sale de la tabla de avance de arriba.</p>
@@ -2228,6 +2229,7 @@ async function loadData(){
         try{const ai=await readAll("forecast_analitica_info",["analitica_id"]);STATE.analiticaInfo=new Map((ai.data||[]).map(x=>[String(x.analitica_id),x]));}catch(e){STATE.analiticaInfo=new Map();}
         try{const oc=await readAll("ordenes_compra",["id"]);STATE.ocs=oc.data||[];STATE.ocsError=null;}catch(e){STATE.ocs=[];STATE.ocsError=e.message;}
         try{const cp=await readAll("oc_categoria_compromisos_auto",["id"]);STATE.ocComp={};for(const r of cp.data||[]){const k=String(r.oc_id);(STATE.ocComp[k]??={saldo:0,rubros:[]});STATE.ocComp[k].saldo+=number(r.monto_comprometido);if(r.rubro&&!STATE.ocComp[k].rubros.includes(r.rubro))STATE.ocComp[k].rubros.push(r.rubro);}STATE.ocCompAt=(cp.data||[])[0]?.actualizado_en||null;}catch(e){STATE.ocComp=null;}
+        try{const vg=await readAll("forecast_oc_vigencia",["oc_id"]);STATE.ocVig=Object.fromEntries((vg.data||[]).map(r=>[String(r.oc_id),r]));STATE.ocVigError=null;}catch(e){STATE.ocVig={};STATE.ocVigError=e.message;}
         try{const nm=await readAll("forecast_proyecto_nombre",["proyecto_codigo"]);STATE.names=Object.fromEntries((nm.data||[]).map(r=>[r.proyecto_codigo,r.nombre]));}catch(e){STATE.names={};}
         await cargarContratosReales();
         STATE.projects =
@@ -4809,6 +4811,56 @@ function resumenCostoProyecto(r){
  const {cats,t}=detalleCostoProyecto(r.code),enPyg=r.cosPrevio+r.cosReg;
  return {cats,t,enPyg,sinPasar:t.re-enPyg};
 }
+
+/* ===== Órdenes en proceso (activo): costo sacado de la 501 con asientos "Activación de costos" (neto de reversas) ===== */
+function filasActivacion(){
+ if(STATE._actRef!==STATE.analytic){STATE._actRef=STATE.analytic;STATE._actCache={};
+  STATE._actRows=(STATE.analytic||[]).filter(r=>/activaci[oó]n de costos/i.test(String(r.ref||'')+' '+String(r.move_name||''))&&accountingBucket(r)==='cost');}
+ return STATE._actRows;
+}
+function activoProyecto(code){
+ const rows=filasActivacion();
+ return STATE._actCache[code]??=-rows.reduce((s,r)=>s+analyticMatrix([r],'ALL','ALL','',code).total.expense,0);
+}
+function resumenActivoHtml(){
+ const rows=filasActivacion(),codes=new Set();
+ for(const r of rows){const m=String(r.analitica_nombre||r.analitica_clave||'').match(/(\d{4})/);if(m)codes.add(m[1]);}
+ const enLista=new Set(favCodes());
+ const filas=[...codes].map(c=>({c,v:activoProyecto(c),en:enLista.has(c),g:(STATE.savedSims||[]).some(s=>s.proyecto_codigo===c)})).filter(x=>Math.abs(x.v)>1).sort((a,b)=>b.v-a.v);
+ if(!filas.length)return '';
+ const tot=filas.reduce((a,x)=>a+x.v,0),fuera=filas.filter(x=>!x.en).reduce((a,x)=>a+x.v,0);
+ return '<h4 style="margin:0 0 6px">Órdenes en proceso en el balance (activo) · '+money(tot)+'</h4>'
+  +'<p class="report-note" style="margin:0 0 6px">Costo que salió de la cuenta 501 con asientos de "Activación de costos" (neto de reversas), por PO, a la fecha de la última sincronización. No incluye saldos que vengan de 2025. '
+  +'Para las PO que están en el cierre, ese costo ya entra en diciembre cuando el costo total lo incluye. Las que <b>no están en el cierre</b> ('+money(fuera)+') no afectan el resultado mientras sigan en el activo.</p>'
+  +'<div class="table-wrap" style="max-height:300px"><table><thead><tr><th>PO</th><th>Proyecto</th><th>En el activo</th><th>¿Está en el forecast?</th></tr></thead><tbody>'
+  +filas.map(x=>'<tr><td><b>'+escapeHtml(x.c)+'</b></td><td style="white-space:normal">'+escapeHtml(STATE.names[x.c]||projectInfo(x.c).proyecto_nombre||'')+'</td><td>'+money(x.v)+'</td><td>'+(x.g?'<span class="badge ok">En el cierre</span>':x.en?'<span class="badge">En la lista, sin guardar</span>':'<span class="badge warn">No está: sin contrato en el dashboard</span>')+'</td></tr>').join('')
+  +'<tr style="font-weight:700;background:#eef3f9"><td colspan="2">Total</td><td>'+money(tot)+'</td><td></td></tr></tbody></table></div>';
+}
+function ocVigente(id){return !!STATE.ocVig?.[String(id)]?.vigente;}
+async function marcarOcVigente(code,id,val,saldo){
+ const user=(await sb.auth.getUser()).data?.user;
+ const row={oc_id:String(id),proyecto_codigo:String(code),vigente:!!val,saldo_al_marcar:Number(number(saldo).toFixed(2)),actualizado_por:user?.email||null,actualizado_en:new Date().toISOString()};
+ const prev=STATE.ocVig?.[String(id)];(STATE.ocVig??={})[String(id)]=row;renderForecastAvance();
+ const r=await sb.from('forecast_oc_vigencia').upsert(row,{onConflict:'oc_id'});
+ if(r.error){if(prev)STATE.ocVig[String(id)]=prev;else delete STATE.ocVig[String(id)];renderForecastAvance();toast('No se guardó la marca de la OC: '+r.error.message);}
+}
+function ocsVigentesSaldo(code){
+ const comp=STATE.ocComp||{};
+ return ocsDeProyecto(code).filter(o=>number(comp[String(o.id)]?.saldo)>0.005&&ocVigente(o.id)).reduce((a,o)=>a+number(comp[String(o.id)].saldo),0);
+}
+function toggleSinOc(code,val){(STATE.favSinOc??=new Set());val?STATE.favSinOc.add(code):STATE.favSinOc.delete(code);renderForecastAvance();}
+function armadoCostoHtml(r,t){
+ const post=favReal(r.code).desde,enPyg=r.cosPrevio+r.cosReg+number(post.cost),act=activoProyecto(r.code),oc=ocsVigentesSaldo(r.code);
+ const incSin=STATE.favSinOc?.has(r.code),sinOc=incSin?t.sinOc:0,tot=enPyg+act+oc+sinOc;
+ const l=(t1,v,n)=>'<tr><td>'+t1+'</td><td style="text-align:right"><b>'+money(v)+'</b></td><td class="report-note" style="margin:0;white-space:normal">'+n+'</td></tr>';
+ return '<h4 style="margin:14px 0 6px">Armar el costo total del proyecto</h4><div class="table-wrap" style="max-height:none"><table><tbody>'
+  +l('Ya en el P&G (cuenta 501)',enPyg,'2025: '+money(r.cosPrevio)+' · 2026 hasta hoy: '+money(r.cosReg+number(post.cost)))
+  +l('+ Órdenes en proceso (activo)',act,'Costo activado y aún no reversado a la 501')
+  +l('+ OC abiertas que sí van',oc,'Solo las OC que marques con ✓ en la tabla de abajo')
+  +'<tr><td><label><input type="checkbox" '+(incSin?'checked':'')+' onchange="toggleSinOc(\''+escapeHtml(r.code)+'\',this.checked)"> + Presupuesto aún sin OC</label></td><td style="text-align:right"><b>'+money(sinOc)+'</b></td><td class="report-note" style="margin:0;white-space:normal">Disponible: '+money(t.sinOc)+'. Márcalo solo si el administrador confirma que se va a gastar.</td></tr>'
+  +'<tr style="font-weight:700;background:#eef3f9"><td>= Costo total propuesto</td><td style="text-align:right">'+money(tot)+'</td><td><button class="btn-primary" onclick="favEditar(\''+escapeHtml(r.code)+'\',\'eac\','+tot.toFixed(2)+')">Usar como costo total</button> <span class="report-note">Hoy: '+money(r.E)+'</span></td></tr>'
+  +'</tbody></table></div><p class="report-note" style="margin:4px 0 0">No incluye material comprado para la obra que siga en bodega sin salir; si lo hay, súmalo a mano en el costo total.</p>';
+}
 function ocsDeProyecto(code){
  const est={draft:'Borrador',sent:'Enviada',['to approve']:'Por aprobar',purchase:'Confirmada',done:'Bloqueada',cancel:'Cancelada'};
  return (STATE.ocs||[]).filter(o=>(String(o.po_numero||'').match(/(\d{3,4})/)?.[1]||String(o.cuenta_analitica||'').match(/(\d{3,4})/)?.[1])===String(code)&&o.estado_odoo!=='cancel')
@@ -4830,9 +4882,9 @@ function ocsHtml(code){
  let h='<h4 style="margin:14px 0 6px">OC abiertas con saldo por facturar · '+conSaldo.length+' · '+money(totSaldo)+'</h4>';
  if(STATE.ocComp===null)h+='<p class="report-note">No se pudo leer el saldo por OC.</p>';
  else if(!conSaldo.length)h+='<p class="report-note">Esta PO no tiene OC con saldo pendiente de facturar.</p>';
- else h+='<div class="table-wrap" style="max-height:320px"><table><thead><tr><th>OC</th><th>Fecha</th><th>Proveedor</th><th>Rubro</th><th>Estado</th><th>Total OC</th><th>Saldo por facturar</th><th></th></tr></thead><tbody>'
-  +conSaldo.map(o=>'<tr><td>'+escapeHtml(o.id||'')+'</td><td>'+fecha(o)+'</td><td style="white-space:normal">'+prov(o)+'</td><td style="white-space:normal">'+escapeHtml((comp[String(o.id)]?.rubros||[]).join(', '))+'</td><td>'+escapeHtml(o.estadoTxt)+'</td><td>'+money(monto(o))+'</td><td><b>'+money(saldo(o))+'</b></td><td>'+link(o)+'</td></tr>').join('')
-  +'<tr style="font-weight:700;background:#eef3f9"><td colspan="6">Total saldo por facturar</td><td>'+money(totSaldo)+'</td><td></td></tr></tbody></table></div>'
+ else h+='<div class="table-wrap" style="max-height:320px"><table><thead><tr><th title="Marca las OC que compras confirmó que sí se van a facturar">¿Va?</th><th>OC</th><th>Fecha</th><th>Proveedor</th><th>Rubro</th><th>Estado</th><th>Total OC</th><th>Saldo por facturar</th><th></th></tr></thead><tbody>'
+  +conSaldo.map(o=>'<tr><td><input type="checkbox" '+(ocVigente(o.id)?'checked':'')+' title="Sí va" onchange="marcarOcVigente(\''+escapeHtml(code)+'\',\''+escapeHtml(String(o.id))+'\',this.checked,'+saldo(o)+')"></td><td>'+escapeHtml(o.id||'')+'</td><td>'+fecha(o)+'</td><td style="white-space:normal">'+prov(o)+'</td><td style="white-space:normal">'+escapeHtml((comp[String(o.id)]?.rubros||[]).join(', '))+'</td><td>'+escapeHtml(o.estadoTxt)+'</td><td>'+money(monto(o))+'</td><td><b>'+money(saldo(o))+'</b></td><td>'+link(o)+'</td></tr>').join('')
+  +'<tr style="font-weight:700;background:#eef3f9"><td colspan="7">Total saldo por facturar · marcadas que sí van: '+money(ocsVigentesSaldo(code))+'</td><td>'+money(totSaldo)+'</td><td></td></tr></tbody></table></div>'
   +'<p class="report-note" style="margin:6px 0 0">Saldo = lo que falta facturar de cada OC (OC bloqueadas excluidas). Revisa con compras cuáles siguen vigentes; las que ya no van deben cancelarse en Odoo para que salgan de aquí al pulsar Actualizar datos. Total de cada OC '+(ocs.some(o=>o.total_sin_iva!=null&&o.total_sin_iva!=='')?'sin IVA':'con IVA')+'.</p>';
  if(sinSaldo.length)h+='<details style="margin-top:8px"><summary class="report-note" style="cursor:pointer">Otras OC de la PO sin saldo pendiente · '+sinSaldo.length+'</summary><div class="table-wrap" style="max-height:220px"><table><thead><tr><th>OC</th><th>Fecha</th><th>Proveedor</th><th>Estado</th><th>Total OC</th><th></th></tr></thead><tbody>'
   +sinSaldo.map(o=>'<tr><td>'+escapeHtml(o.id||'')+'</td><td>'+fecha(o)+'</td><td style="white-space:normal">'+prov(o)+'</td><td>'+escapeHtml(o.estadoTxt)+'</td><td>'+money(monto(o))+'</td><td>'+link(o)+'</td></tr>').join('')+'</tbody></table></div></details>';
@@ -4864,13 +4916,14 @@ function favDetalleHtml(r){
   +lin('OC comprometidas sin facturar',t.abierta,'Ya pedido a proveedores')
   +lin('Presupuesto sin OC',t.sinOc,'Lo que falta comprar según el Excel de SharePoint')
   +'</tbody></table></div>'
-  +(avisos.length?avisos.map(x=>'<div class="ledger-msg warn" style="margin-top:6px">'+x+'</div>').join(''):'')+'</div></div>'+ocsHtml(r.code);
+  +(avisos.length?avisos.map(x=>'<div class="ledger-msg warn" style="margin-top:6px">'+x+'</div>').join(''):'')+armadoCostoHtml(r,t)+'</div></div>'+ocsHtml(r.code);
 }
 function ajustarStickyFav(){
  document.querySelectorAll('.fav-table thead').forEach(th=>{const r=th.rows;if(r.length<2)return;const h=r[0].getBoundingClientRect().height;if(h)for(const c of r[1].cells)c.style.top=h+'px';});
 }
 window.addEventListener('resize',()=>{try{ajustarStickyFav();}catch(e){}});
 function renderForecastAvance(){setTimeout(ajustarStickyFav,0);
+ try{const el=document.getElementById('favActivo');if(el)el.innerHTML=resumenActivoHtml();}catch(e){const el=document.getElementById('favActivo');if(el)el.innerHTML='<p class="report-note">No se pudo calcular órdenes en proceso: '+escapeHtml(e.message)+'</p>';}
  const body=document.getElementById('favBody');if(!body)return;
  const q=(document.getElementById('buscarFav').value||'').toLowerCase(),flt=document.getElementById('favFiltro').value;
  let filas=favCodes().map(favFila);
