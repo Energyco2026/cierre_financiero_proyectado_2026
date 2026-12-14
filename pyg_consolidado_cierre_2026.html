@@ -99,6 +99,7 @@
   .login{display:flex;gap:6px} .login input{border:1px solid var(--borde);border-radius:6px;padding:7px 9px;font:inherit}
   .login button{border:1px solid var(--azul2);background:#fff;color:var(--azul2);border-radius:6px;padding:7px 12px;font-weight:600;cursor:pointer}
   .b-cambio{background:#fde2e0;color:var(--rojo)}
+  .t-det td:nth-child(3),.t-det th:nth-child(3){white-space:normal;text-align:left}
   .ayuda{font-size:12px;color:var(--suave);margin:-6px 0 12px}
   @media(max-width:900px){.pasos{grid-template-columns:1fr 1fr}}
 </style>
@@ -162,13 +163,19 @@
     <h2>PyG consolidado 2026 · contable a la fecha + proyección al cierre</h2>
     <div class="ayuda" style="margin:0 0 10px">Columna Odoo: P&amp;G 2026 de ENERGYCONTROL, asientos publicados, según la última sincronización (ver barra superior). Ajustes: solo lo que todavía no está registrado (las líneas con etiqueta "ajuste por registrar" de cada PO). Los valores de Odoo también se pueden editar.</div>
     <table class="t-consol">
-      <thead><tr><th>Cuenta</th><th id="thCont">Contable (Odoo)</th><th>Ajustes de cierre</th><th>Proyectado al 31/12</th></tr></thead>
+      <thead><tr><th>Cuenta</th><th id="thCont">Contable (Odoo)</th><th>Ajustes de cierre <a href="#detalleAjustes" style="color:#cfe0f3;font-weight:400">(ver detalle ↓)</a></th><th>Proyectado al 31/12</th></tr></thead>
       <tbody id="tbConsol"></tbody>
     </table>
-    <h2 style="margin-top:22px">Detalle de ajustes por PO</h2>
+    <h2 style="margin-top:22px" id="detalleAjustes">Detalle de los ajustes de cierre</h2>
+    <div class="ayuda" style="margin:0 0 10px">Todo lo que falta registrar en Odoo hasta el 31/12, línea por línea. Clic en una fila para abrir la ficha de la PO y cambiar el valor.</div>
+    <table class="t-det">
+      <thead><tr><th>PO</th><th>Proyecto</th><th>Concepto</th><th>Valor</th></tr></thead>
+      <tbody id="tbAjustes"></tbody>
+    </table>
+    <h2 style="margin-top:22px">Resumen de ajustes por PO</h2>
     <table>
       <thead><tr><th>PO</th><th>Proyecto</th><th>Ingresos por registrar</th><th>Costos por registrar</th><th>Efecto neto</th></tr></thead>
-      <tbody id="tbAjustes"></tbody>
+      <tbody id="tbAjustesPO"></tbody>
     </table>
     <h2 style="margin-top:22px">Conciliación con tu Excel</h2>
     <table class="t-concil"><tbody id="concil"></tbody></table>
@@ -379,13 +386,41 @@ function render(){
 
   /* ===== Consolidado: PyG contable a la fecha + ajustes pendientes ===== */
   let pIng=0, pCos=0, det="";
+  const L = { ing:[], cos:[] };   /* detalle línea por línea */
   POS.forEach(po=>{
     const r=calcular(po,e); pIng+=r.pIng; pCos+=r.pCos;
     det += `<tr><td><b>${po.po}</b></td><td>${po.nombre}</td><td>${fmt(r.pIng)}</td><td>${fmt(-r.pCos)}</td><td class="${cls(r.pIng-r.pCos)}">${fmt(r.pIng-r.pCos)}</td></tr>`;
+    if (po.decision2176 && e.dec2176){
+      const reg = po.filas.filter(f=>f.odoo&&f.tipo==="cos").reduce((a,f)=>a+(f.v[2026]||0),0);
+      if (reg) L.cos.push({po, c:"Activar los costos ya registrados (decisión 8/12)", v:-reg});
+      return;
+    }
+    po.filas.forEach(f=>{
+      if (f.sec || f.odoo || f.tipo==="info") return;
+      if (f.v[2026]==null){ if (f.pend) L[f.tipo].push({po, c:f.l, v:null, pend:true}); return; }
+      L[f.tipo].push({po, c:f.l, v:f.v[2026], pend:f.pend});
+    });
   });
   const mod = e.moderna ? OTROS.moderna : 0;
   if (e.moderna) det += `<tr><td><b>—</b></td><td>Moderna (25% anticipo, sin costo)</td><td>${fmt(mod)}</td><td>${fmt(0)}</td><td class="pos">${fmt(mod)}</td></tr>`;
   det += `<tr class="total"><td colspan="2">Total ajustes</td><td>${fmt(pIng+mod)}</td><td>${fmt(-pCos)}</td><td class="${cls(pIng+mod-pCos)}">${fmt(pIng+mod-pCos)}</td></tr>`;
+  document.getElementById("tbAjustesPO").innerHTML = det;
+
+  const filaDet = (x, signo) => `<tr class="fila-po" onclick="verPO(${x.po.po})"><td><b>${x.po.po}</b></td><td>${x.po.nombre}</td>
+      <td>${x.c}${x.pend?'<span class="badge b-pend">por determinar</span>':''}</td>
+      <td class="${x.v==null?'':cls(signo*x.v)}">${x.v==null?'<i style="color:#9aa4b0">sin valor</i>':fmt(signo*x.v)}</td></tr>`;
+  let dd = `<tr class="sec"><td colspan="4">Ingresos por registrar</td></tr>`;
+  L.ing.forEach(x=> dd += filaDet(x,1));
+  if (e.moderna) dd += `<tr class="fila-alerta"><td><b>—</b></td><td>MODERNA ALIMENTOS SFV Remoto</td><td>25% de anticipo reconocido como ingreso <span class="badge b-alerta">sin costo asociado</span></td><td class="pos">${fmt(mod)}</td></tr>`;
+  dd += `<tr class="sub"><td colspan="3">Subtotal ingresos por registrar</td><td class="pos">${fmt(pIng+mod)}</td></tr>`;
+  dd += `<tr class="sec"><td colspan="4">Costos por registrar</td></tr>`;
+  L.cos.forEach(x=> dd += filaDet(x,-1));
+  dd += `<tr class="sub"><td colspan="3">Subtotal costos por registrar</td><td class="neg">${fmt(-pCos)}</td></tr>`;
+  dd += `<tr class="sec"><td colspan="4">Gastos por registrar</td></tr>`;
+  dd += `<tr><td><b>—</b></td><td>Gastos generales</td><td>Gastos de tu hoja "Resultado pyg" (se suman a los gastos que Odoo ya tiene)</td><td class="neg">${fmt(-OTROS.gastos)}</td></tr>`;
+  const neto = pIng+mod-pCos-OTROS.gastos;
+  dd += `<tr class="total"><td colspan="3">Efecto neto de los ajustes de cierre</td><td class="${cls(neto)}">${fmt(neto)}</td></tr>`;
+  det = dd;
 
   const cIng = CONT.ing401+CONT.ing403, cRes = cIng-CONT.cos501-CONT.gas502;
   const fIng401 = CONT.ing401+pIng+mod, fCos = CONT.cos501+pCos, fGas = CONT.gas502+OTROS.gastos;
