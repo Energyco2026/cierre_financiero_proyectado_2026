@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PyG Consolidado por PO · Cierre 2026</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0"></script>
+<style>
+  :root{
+    --azul:#0f3d6e; --azul2:#1d5fa3; --gris:#f4f6f9; --borde:#dde3ea; --texto:#1f2a37;
+    --verde:#1a7f4b; --rojo:#c0392b; --ambar:#b7791f; --suave:#6b7785;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--gris);color:var(--texto);font-size:14px}
+  header{background:var(--azul);color:#fff;padding:18px 28px}
+  header h1{margin:0;font-size:20px;font-weight:600}
+  header p{margin:4px 0 0;opacity:.8;font-size:13px}
+  .wrap{max-width:1250px;margin:0 auto;padding:20px}
+  .demo-tag{display:inline-block;background:#ffe9b3;color:#7a5200;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:600;margin-left:8px;vertical-align:middle}
+
+  /* Escenarios */
+  .escenarios{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:14px 18px;margin-bottom:18px;display:flex;flex-wrap:wrap;gap:22px;align-items:center}
+  .escenarios b{color:var(--azul)}
+  .escenarios label{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13px}
+  .escenarios input{width:16px;height:16px;accent-color:var(--azul2)}
+
+  /* Cascada */
+  .cascada{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:18px;margin-bottom:18px}
+  .cascada h2,.tabla h2{margin:0 0 12px;font-size:16px;color:var(--azul)}
+  .pasos{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .paso{border:1px solid var(--borde);border-radius:8px;padding:12px;background:#fafbfc}
+  .paso .t{font-size:12px;color:var(--suave)}
+  .paso .v{font-size:19px;font-weight:700;margin-top:4px}
+  .paso .n{font-size:11px;color:var(--suave);margin-top:4px}
+  .paso.final{background:var(--azul);color:#fff;border-color:var(--azul)}
+  .paso.final .t,.paso.final .n{color:#cfe0f3}
+  .paso.alerta{border-color:#f0c36d;background:#fff8e6}
+
+  /* Tabla resumen */
+  .tabla{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:18px;margin-bottom:18px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th{background:var(--azul);color:#fff;font-weight:600;font-size:12px;padding:8px;text-align:right;white-space:nowrap}
+  th:first-child,th:nth-child(2){text-align:left}
+  td{padding:7px 8px;border-bottom:1px solid var(--borde);text-align:right;white-space:nowrap}
+  td:first-child,td:nth-child(2){text-align:left}
+  tr.fila-po{cursor:pointer}
+  tr.fila-po:hover{background:#eef4fb}
+  tr.fila-po.activa{background:#dceafa}
+  tr.total td{font-weight:700;background:#f0f3f7;border-top:2px solid var(--azul)}
+  .neg{color:var(--rojo)} .pos{color:var(--verde)}
+  .badge{display:inline-block;font-size:10px;font-weight:600;border-radius:10px;padding:1px 7px;margin-left:6px}
+  .b-alerta{background:#fde2e0;color:var(--rojo)}
+  .b-pend{background:#fff1cc;color:var(--ambar)}
+  .b-ok{background:#ddf3e6;color:var(--verde)}
+
+  /* Ficha PO */
+  .botones{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .botones button{border:1px solid var(--azul2);background:#fff;color:var(--azul2);border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:600}
+  .botones button.activa{background:var(--azul2);color:#fff}
+  .ficha{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:18px}
+  .ficha-head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+  .ficha-head h3{margin:0;color:var(--azul);font-size:17px}
+  .ficha-head .cli{color:var(--suave);font-size:13px;margin-top:2px}
+  .kpis{display:flex;gap:10px;flex-wrap:wrap}
+  .kpi{border:1px solid var(--borde);border-radius:8px;padding:6px 12px;text-align:right}
+  .kpi .t{font-size:11px;color:var(--suave)} .kpi .v{font-weight:700;font-size:15px}
+  .ficha table td:first-child{width:46%}
+  tr.sec td{background:#f4f7fb;font-weight:700;color:var(--azul);font-size:12px;text-transform:uppercase;letter-spacing:.3px}
+  tr.info td{color:var(--suave);font-style:italic}
+  tr.res td{font-weight:700;font-size:15px;border-top:2px solid var(--azul);background:#f0f3f7}
+  .nota{margin-top:12px;padding:10px 12px;border-left:4px solid #f0c36d;background:#fff8e6;border-radius:4px;font-size:13px}
+  .nota.roja{border-left-color:var(--rojo);background:#fdf0ef}
+  .leyenda{font-size:12px;color:var(--suave);margin-top:8px}
+  /* Edición */
+  .in{width:130px;text-align:right;border:1px solid transparent;border-radius:4px;padding:4px 6px;font:inherit;background:transparent;color:var(--verde)}
+  .in.in-cos{color:var(--rojo)}
+  .in:hover{border-color:var(--borde);background:#fff}
+  .in:focus{outline:none;border-color:var(--azul2);background:#fff;box-shadow:0 0 0 2px #cfe0f3}
+  .in::placeholder{color:#c3cad3}
+  .in-edit{background:#fff3c4 !important;border-color:#f0c36d !important}
+  .in-big{width:100%;font-size:18px;font-weight:700;text-align:left;padding:2px 4px;margin-top:4px;color:var(--texto)}
+  .in-lbl{border:1px solid var(--borde);border-radius:4px;padding:4px 6px;font:inherit;width:70%;background:#fff3c4}
+  .btn-mini{margin-left:10px;border:1px dashed var(--azul2);background:#fff;color:var(--azul2);border-radius:4px;padding:1px 8px;font-size:11px;cursor:pointer;text-transform:none;letter-spacing:0}
+  .btn-x{border:none;background:none;color:var(--rojo);cursor:pointer;font-weight:700}
+  .btn-reset{margin-left:auto;border:1px solid var(--rojo);background:#fff;color:var(--rojo);border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:600}
+  .b-odoo{background:#e3ecf7;color:var(--azul2)}
+  .b-ajuste{background:#fff1cc;color:var(--ambar)}
+  .in-tabla{width:150px}
+  .t-consol td{font-size:14px}
+  .t-consol td:first-child{width:40%}
+  tr.sub td{font-weight:700;background:#f7f9fb}
+  tr.fila-alerta td{background:#fff8e6}
+  .t-concil td:first-child{width:75%}
+  .sync{background:#fff;border:1px solid var(--borde);border-left:5px solid var(--azul2);border-radius:10px;padding:12px 18px;margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  .sync-t{font-weight:700;color:var(--azul)} .sync-e{font-size:12px;color:var(--suave);margin-top:2px}
+  .sync-e.ok{color:var(--verde)} .sync-e.err{color:var(--rojo)} .sync-e.run{color:var(--ambar)}
+  .btn-act{margin-left:auto;background:var(--azul2);color:#fff;border:none;border-radius:6px;padding:9px 16px;font-weight:700;cursor:pointer}
+  .btn-act:disabled{background:#9db5cf;cursor:wait}
+  .login{display:flex;gap:6px} .login input{border:1px solid var(--borde);border-radius:6px;padding:7px 9px;font:inherit}
+  .login button{border:1px solid var(--azul2);background:#fff;color:var(--azul2);border-radius:6px;padding:7px 12px;font-weight:600;cursor:pointer}
+  .b-cambio{background:#fde2e0;color:var(--rojo)}
+  .ayuda{font-size:12px;color:var(--suave);margin:-6px 0 12px}
+  @media(max-width:900px){.pasos{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>PyG Consolidado por PO · Proyección cierre 2026 </h1>
+  <p>Ajustes por PO tomados de Analisis_proyeccion_cierre_pyg_job_2026.xlsx · PyG contable desde Odoo · sin IVA</p>
+</header>
+
+<div class="wrap">
+
+  <!-- SINCRONIZACIÓN CON ODOO -->
+  <div class="sync">
+    <div>
+      <div class="sync-t">PyG contable del sistema</div>
+      <div id="syncEstado" class="sync-e">Sin cargar · usando valores de respaldo del 08/12/2026</div>
+    </div>
+    <div id="loginBox" class="login" style="display:none">
+      <input id="lgEmail" type="email" placeholder="correo @energycontrolsa.com">
+      <input id="lgPass" type="password" placeholder="contraseña">
+      <button onclick="iniciarSesion()">Iniciar sesión</button>
+    </div>
+    <button id="btnActualizar" class="btn-act" onclick="actualizarDesdeOdoo()">⟳ Actualizar desde Odoo</button>
+  </div>
+
+  <!-- ESCENARIOS -->
+  <div class="escenarios">
+    <b>Escenarios:</b>
+    <label><input type="checkbox" id="chkModerna" checked> Incluir Moderna (25% anticipo, sin costo)</label>
+    <label><input type="checkbox" id="chk1727"> PO 1727: incluir facturado 2026 neto de reversa (+1.160.791,11)</label>
+    <label><input type="checkbox" id="chk2176"> PO 2176: aplicar decisión 8/12 (100% activada → efecto 0)</label>
+    <button class="btn-reset" onclick="restablecer()">↺ Restablecer valores del Excel</button>
+  </div>
+  <div class="ayuda">✎ Para cambiar un valor: clic sobre el número en la ficha de la PO o en la tabla del PyG consolidado (Odoo y gastos por registrar), escribe y presiona Enter. Los costos se escriben en positivo; el sistema los resta. Lo editado queda resaltado en amarillo.</div>
+
+  <!-- CASCADA -->
+  <div class="cascada">
+    <h2>Cómo cierra 2026 <a href="#consolidado" style="font-size:12px;font-weight:400;margin-left:8px">ver PyG consolidado ↓</a></h2>
+    <div class="pasos" id="pasos"></div>
+  </div>
+
+  <!-- TABLA RESUMEN -->
+  <div class="tabla">
+    <h2>Resumen por PO (efecto en el PyG 2026)</h2>
+    <table>
+      <thead><tr>
+        <th>PO</th><th>Proyecto / Cliente</th><th>Contrato</th><th>Ingresos 2026</th><th>Costos 2026</th><th>Potencial resultado 2026</th><th>Margen</th><th>Pasa a 2027</th>
+      </tr></thead>
+      <tbody id="tbResumen"></tbody>
+    </table>
+    <div class="leyenda">Haz clic en una fila para ver la ficha de la PO.</div>
+  </div>
+
+  <!-- FICHA -->
+  <div class="botones" id="botones"></div>
+  <div class="ficha" id="ficha"></div>
+
+  <!-- CONSOLIDADO -->
+  <div class="tabla consol" id="consolidado">
+    <h2>PyG consolidado 2026 · contable a la fecha + proyección al cierre</h2>
+    <div class="ayuda" style="margin:0 0 10px">Columna Odoo: P&amp;G 2026 de ENERGYCONTROL, asientos publicados, según la última sincronización (ver barra superior). Ajustes: solo lo que todavía no está registrado (las líneas con etiqueta "ajuste por registrar" de cada PO). Los valores de Odoo también se pueden editar.</div>
+    <table class="t-consol">
+      <thead><tr><th>Cuenta</th><th id="thCont">Contable (Odoo)</th><th>Ajustes de cierre</th><th>Proyectado al 31/12</th></tr></thead>
+      <tbody id="tbConsol"></tbody>
+    </table>
+    <h2 style="margin-top:22px">Detalle de ajustes por PO</h2>
+    <table>
+      <thead><tr><th>PO</th><th>Proyecto</th><th>Ingresos por registrar</th><th>Costos por registrar</th><th>Efecto neto</th></tr></thead>
+      <tbody id="tbAjustes"></tbody>
+    </table>
+    <h2 style="margin-top:22px">Conciliación con tu Excel</h2>
+    <table class="t-concil"><tbody id="concil"></tbody></table>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   DATOS (del Excel). tipo: ing = suma, cos = resta, info = no suma
+   v: {2025, 2026, 2027}   pend: "por determinar"
+   ========================================================= */
+const POS = [
+ { po:1704, nombre:"SFV VITA ALIMENTOS", cliente:"SFV VITA ALIMENTOS", contrato:704959.20,
+   filas:[
+    {sec:"Ingresos"},
+    {l:"Facturado", tipo:"ing", odoo:true, sync:"ing", v:{2026:563967.36}},
+    {l:"Reconocimiento de ingreso 8/12", tipo:"ing", v:{2026:140991.84}},
+    {sec:"Costos"},
+    {l:"Costos registrados", tipo:"cos", odoo:true, sync:"cos", v:{2026:489080.89}},
+    {l:"OC abierta (50% de 78.867,42)", tipo:"cos", v:{2026:39433.71}},
+    {l:"OC montaje / reconocimiento de costos", tipo:"cos", pend:true, v:{}},
+   ],
+   notas:["El montaje está por determinar: escribe el valor en la fila de montaje y el resultado se recalcula.", "La OC abierta entra al 50%: confirmar el criterio."] },
+
+ { po:1804, nombre:"SFV Remoto - Sweet&Coffee", cliente:"DULCAFE S.A.", contrato:1706342.40,
+   filas:[
+    {sec:"Ingresos"},
+    {l:"Reconocimiento de ingreso (anticipos) – parte 1", tipo:"ing", v:{2026:754203.34}},
+    {l:"Reconocimiento de ingreso (anticipos) – parte 2", tipo:"ing", v:{2026:377101.67}},
+    {l:"Saldo por facturar", tipo:"info", v:{2027:575037.39}},
+    {sec:"Costos"},
+    {l:"Activados (órdenes en proceso)", tipo:"cos", v:{2026:595012.17}},
+    {l:"OC estructura", tipo:"cos", v:{2026:122485.50}},
+    {l:"OC Tomalá Castro", tipo:"cos", v:{2026:400.00}},
+    {l:"OC montaje / reconocimiento de costos", tipo:"cos", pend:true, v:{2026:146283.20}},
+   ],
+   notas:["Ingreso reconocido sobre anticipos recibidos: debe sustentarse con el % de avance, no con lo cobrado.", "Odoo ya tiene 323.925,75 de costo 2026 en la analítica PO1804ER - 26 que no aparece en esta ficha: confirmar si es parte de los activados o es adicional."] },
+
+ { po:1899, nombre:"ENVASUR SFV 1.2MW Remota", cliente:"ENVASUR ENVASES SURAMERICANOS S.A.", contrato:664070.00,
+   filas:[
+    {sec:"Ingresos"},
+    {l:"Facturado", tipo:"ing", odoo:true, sync:"ing", v:{2026:464849.00}},
+    {l:"Por facturar al 8/12", tipo:"ing", v:{2026:132814.00}},
+    {l:"Saldo por facturar", tipo:"info", v:{2027:66407.00}},
+    {sec:"Costos"},
+    {l:"Costos registrados", tipo:"cos", odoo:true, sync:"cos", v:{2026:244165.35}},
+    {l:"OC abiertas", tipo:"cos", v:{2026:198701.00}},
+   ], notas:[] },
+
+ { po:1957, nombre:"SUPEREXITOS SFV Autoconsumo", cliente:"SUPER BAHÍA SUBAHI S.A.", contrato:159099.44,
+   filas:[
+    {sec:"Ingresos"},
+    {l:"Facturado", tipo:"ing", odoo:true, sync:"ing", v:{2026:143189.47}},
+    {l:"Saldo por facturar", tipo:"info", v:{2027:15909.97}},
+    {sec:"Costos"},
+    {l:"Costos registrados", tipo:"cos", odoo:true, sync:"cos", v:{2026:77578.31}},
+    {l:"OC abiertas", tipo:"cos", v:{2026:10351.29}},
+   ], notas:[] },
+
+ { po:1961, nombre:"SFV - Innova Schools", cliente:"COLEGIOS DE ECUADOR COLDEC S.A.S.", contrato:153872.53,
+   filas:[
+    {sec:"Ingresos"},
+    {l:"Facturado", tipo:"ing", odoo:true, sync:"ing", v:{2026:150872.00}},
+    {l:"Multa (diferencia contrato vs facturado)", tipo:"info", v:{2026:-3000.53}},
+    {sec:"Costos"},
+    {l:"Costos registrados", tipo:"cos", odoo:true, sync:"cos", v:{2026:97203.48}},
+    {l:"OC – factura borrador Master Energy", tipo:"cos", v:{2026:17614.00}},
+   ], notas:[] },
+
+ { po:2176, nombre:"Ferroabad - Josefina Cantos", cliente:"FERROABAD", contrato:40743.43, decision2176:true,
+   filas:[
+    {sec:"Ingresos"},
+    {l:"Facturado", tipo:"info", v:{2026:0}},
+    {l:"Anticipos recibidos (reconocimiento de ingreso)", tipo:"ing", v:{2026:31620.16}},
+    {l:"Saldo por facturar", tipo:"info", v:{2027:9123.27}},
+    {sec:"Costos"},
+    {l:"Costos registrados", tipo:"cos", odoo:true, sync:"cos", v:{2026:2050.72}},
+    {l:"Activo (órdenes en proceso)", tipo:"cos", v:{2026:13445.17}},
+    {l:"OC abiertas", tipo:"cos", v:{2026:14857.41}},
+   ],
+   notas:["Decisión 8/12: esta orden se deja 100% activada porque no deja utilidad este año."] },
+
+ { po:1727, nombre:"ECUAHIELO - SFV 10 MW Autoconsumo", cliente:"ECUAHIELO S.A.", contrato:5353955.55, es1727:true,
+   filas:[
+    {sec:"Ingresos"},
+    {l:"Reconocimiento de ingreso", tipo:"ing", v:{2025:2924675.55}},
+    {l:"Facturado 2026", tipo:"ing", opc1727:true, odoo:true, v:{2026:4085466.66}},
+    {l:"Reversa del reconocimiento 2025 (diario MSC)", tipo:"ing", opc1727:true, odoo:true, v:{2026:-2924675.55}},
+    {l:"Por facturar (contrato − facturado)", tipo:"ing", v:{2026:1268488.89}},
+    {l:"Multa (5.353 × 50)", tipo:"ing", v:{2026:-267650.00}},
+    {sec:"Costos"},
+    {l:"Reconocimiento de costos", tipo:"cos", v:{2025:856905.00}},
+    {l:"Costo registrado", tipo:"cos", v:{2025:48730.61}},
+    {l:"Activo (2.707.369,69) neto de reversa de costo (−856.905)", tipo:"cos", v:{2026:1850464.69}},
+    {l:"OC abiertas", tipo:"cos", v:{2026:915999.80}},
+   ],
+   notas:["El resultado 2026 es negativo porque se reversa la utilidad reconocida en 2025. El proyecto completo (2025 + 2026) deja +253.414,34."] },
+];
+
+const OTROS = { moderna:1663728.20, utilidad812:174897.56, gastos:400000.00 };
+/* PyG contable 2026 (Odoo, compañía ENERGYCONTROL) sincronizado a Supabase el 08/12/2026 15:19 */
+const CONT = { ing401:5308982.16, ing403:135997.27, cos501:4546254.39, gas502:1867152.68 };
+
+/* Copia original para "Restablecer" y para marcar lo editado */
+const ORIG_POS = JSON.parse(JSON.stringify(POS));
+const ORIG_OTROS = JSON.parse(JSON.stringify(OTROS));
+const ORIG_CONT = JSON.parse(JSON.stringify(CONT));
+const num = s => { if (s==null) return null; s=String(s).trim().replace(/\s/g,""); if(!s) return null;
+  if (s.includes(",")) s = s.replace(/\./g,"").replace(",","."); const n=parseFloat(s); return isNaN(n)?null:Math.round(n*100)/100; };
+const fmtIn = n => n==null ? "" : n.toLocaleString("es-EC",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function editarValor(poNum, i, y, txt){
+  const f = POS.find(p=>p.po===poNum).filas[i];
+  const n = num(txt);
+  if (n===null) delete f.v[y]; else f.v[y]=n;
+  render();
+}
+function editarEtiqueta(poNum, i, txt){ POS.find(p=>p.po===poNum).filas[i].l = txt; }
+function editarOtro(k, txt){ const n=num(txt); OTROS[k]= n===null?0:n; render(); }
+function editarCont(k, txt){ const n=num(txt); CONT[k]= n===null?0:n; render(); }
+function agregarLinea(poNum, tipo){
+  const po = POS.find(p=>p.po===poNum);
+  const secName = tipo==="ing" ? "Ingresos" : "Costos";
+  let idx = po.filas.findIndex(f=>f.sec===secName);
+  let j = idx+1; while (j<po.filas.length && !po.filas[j].sec) j++;
+  po.filas.splice(j,0,{l:"Nueva línea", tipo:tipo, nueva:true, v:{}});
+  render();
+}
+function quitarLinea(poNum, i){ POS.find(p=>p.po===poNum).filas.splice(i,1); render(); }
+function restablecer(){
+  POS.splice(0,POS.length,...JSON.parse(JSON.stringify(ORIG_POS)));
+  Object.assign(OTROS, JSON.parse(JSON.stringify(ORIG_OTROS)));
+  Object.assign(CONT, JSON.parse(JSON.stringify(ORIG_CONT)));
+  POS.forEach(po=>{ const o=ODOO_PO[po.po]; if (SYNC.cargado) po.filas.forEach(f=>{ if (f.sync) f.v[2026] = o ? o[f.sync] : 0; }); });
+  render();
+}
+function editado(poNum, i, y){
+  const o = ORIG_POS.find(p=>p.po===poNum); const a = POS.find(p=>p.po===poNum).filas[i];
+  if (a.sync && SYNC.cargado) return false;   /* valor traído de Odoo, no editado */
+  const b = o && o.filas.find(f=>f.l===a.l && !f.sec);
+  if (!b) return true;
+  return (a.v[y]??null) !== (b.v[y]??null);
+}
+
+/* ========================================================= */
+const fmt = n => (n<0?"-":"") + Math.abs(n).toLocaleString("es-EC",{minimumFractionDigits:2,maximumFractionDigits:2});
+const cls = n => n<0?"neg":(n>0?"pos":"");
+const esc = () => ({
+  moderna: document.getElementById("chkModerna").checked,
+  inc1727: document.getElementById("chk1727").checked,
+  dec2176: document.getElementById("chk2176").checked
+});
+
+function filaCuenta(po, f, e){
+  if (f.tipo==="info") return false;
+  if (f.opc1727 && !e.inc1727) return false;
+  return true;
+}
+
+function calcular(po, e){
+  let r = {ing:{2025:0,2026:0,2027:0}, cos:{2025:0,2026:0,2027:0}, a2027:0};
+  po.filas.forEach(f=>{
+    if (f.sec) return;
+    if (f.tipo==="info" && f.v[2027]) r.a2027 += f.v[2027];
+    if (!filaCuenta(po,f,e)) return;
+    [2025,2026,2027].forEach(y=>{
+      if (f.v[y]==null) return;
+      if (f.tipo==="ing") r.ing[y]+=f.v[y]; else r.cos[y]+=f.v[y];
+    });
+  });
+  r.res = {}; [2025,2026,2027].forEach(y=> r.res[y]=r.ing[y]-r.cos[y]);
+  /* Ajustes pendientes = lo que todavía NO está contabilizado en Odoo */
+  r.pIng=0; r.pCos=0;
+  po.filas.forEach(f=>{
+    if (f.sec || f.odoo || f.tipo==="info" || f.v[2026]==null) return;
+    if (f.tipo==="ing") r.pIng+=f.v[2026]; else r.pCos+=f.v[2026];
+  });
+  if (po.decision2176 && e.dec2176){
+    /* activada 100%: lo registrado en Odoo se activa (sale del costo) y no hay ajustes */
+    r.pIng=0; r.pCos = -(po.filas.filter(f=>f.odoo&&f.tipo==="cos").reduce((a,f)=>a+(f.v[2026]||0),0));
+    r.ing[2026]=0; r.cos[2026]=0; r.res[2026]=0; }
+  return r;
+}
+
+let poActiva = 1727;
+
+function render(){
+  const e = esc();
+  let tb="", sumIng=0, sumCos=0, sumRes=0, sum27=0;
+  POS.forEach(po=>{
+    const r = calcular(po,e);
+    sumIng+=r.ing[2026]; sumCos+=r.cos[2026]; sumRes+=r.res[2026]; sum27+=r.a2027;
+    const margen = r.ing[2026] ? r.res[2026]/r.ing[2026] : null;
+    let badge = "";
+    if (po.filas.some(f=>f.pend)) badge += '<span class="badge b-pend">por determinar</span>';
+    if (po.es1727) badge += '<span class="badge b-alerta">reversa 2025</span>';
+    if (cambioOdoo(po)) badge += '<span class="badge b-cambio">Odoo cambió</span>';
+    if (po.decision2176 && e.dec2176) badge += '<span class="badge b-ok">activada 100%</span>';
+    tb += `<tr class="fila-po ${po.po===poActiva?'activa':''}" onclick="verPO(${po.po})">
+      <td><b>${po.po}</b>${badge}</td><td>${po.nombre}</td>
+      <td>${fmt(po.contrato)}</td><td>${fmt(r.ing[2026])}</td><td>${fmt(r.cos[2026])}</td>
+      <td class="${cls(r.res[2026])}"><b>${fmt(r.res[2026])}</b></td>
+      <td>${margen===null?"—":(margen*100).toFixed(1)+"%"}</td><td>${r.a2027?fmt(r.a2027):"—"}</td></tr>`;
+  });
+  tb += `<tr class="total"><td colspan="3">Total POs</td><td>${fmt(sumIng)}</td><td>${fmt(sumCos)}</td>
+         <td class="${cls(sumRes)}">${fmt(sumRes)}</td><td></td><td>${fmt(sum27)}</td></tr>`;
+  document.getElementById("tbResumen").innerHTML = tb;
+
+  /* ===== Consolidado: PyG contable a la fecha + ajustes pendientes ===== */
+  let pIng=0, pCos=0, det="";
+  POS.forEach(po=>{
+    const r=calcular(po,e); pIng+=r.pIng; pCos+=r.pCos;
+    det += `<tr><td><b>${po.po}</b></td><td>${po.nombre}</td><td>${fmt(r.pIng)}</td><td>${fmt(-r.pCos)}</td><td class="${cls(r.pIng-r.pCos)}">${fmt(r.pIng-r.pCos)}</td></tr>`;
+  });
+  const mod = e.moderna ? OTROS.moderna : 0;
+  if (e.moderna) det += `<tr><td><b>—</b></td><td>Moderna (25% anticipo, sin costo)</td><td>${fmt(mod)}</td><td>${fmt(0)}</td><td class="pos">${fmt(mod)}</td></tr>`;
+  det += `<tr class="total"><td colspan="2">Total ajustes</td><td>${fmt(pIng+mod)}</td><td>${fmt(-pCos)}</td><td class="${cls(pIng+mod-pCos)}">${fmt(pIng+mod-pCos)}</td></tr>`;
+
+  const cIng = CONT.ing401+CONT.ing403, cRes = cIng-CONT.cos501-CONT.gas502;
+  const fIng401 = CONT.ing401+pIng+mod, fCos = CONT.cos501+pCos, fGas = CONT.gas502+OTROS.gastos;
+  const fRes = fIng401+CONT.ing403-fCos-fGas;
+  const linea = (lbl, c, a, f, k, extra="") => `<tr${extra}><td>${lbl}</td>
+      <td>${k?inCont(k):fmt(c)}</td><td class="${cls(a)}">${a?fmt(a):"—"}</td><td><b>${fmt(f)}</b></td></tr>`;
+  document.getElementById("tbConsol").innerHTML =
+      linea("Ingresos operacionales (401)", CONT.ing401, pIng, CONT.ing401+pIng, "ing401")
+    + (e.moderna ? linea("Moderna – anticipo 25% (sin costo)", 0, mod, mod, null, ' class="fila-alerta"') : "")
+    + linea("Otros ingresos (403)", CONT.ing403, 0, CONT.ing403, "ing403")
+    + `<tr class="sub"><td>Total ingresos</td><td>${fmt(cIng)}</td><td>${fmt(pIng+mod)}</td><td>${fmt(fIng401+CONT.ing403)}</td></tr>`
+    + linea("Costo de ventas (501)", -CONT.cos501, -pCos, -fCos, "cos501")
+    + `<tr class="sub"><td>Utilidad bruta</td><td class="${cls(cIng-CONT.cos501)}">${fmt(cIng-CONT.cos501)}</td><td class="${cls(pIng+mod-pCos)}">${fmt(pIng+mod-pCos)}</td><td class="${cls(fIng401+CONT.ing403-fCos)}">${fmt(fIng401+CONT.ing403-fCos)}</td></tr>`
+    + `<tr><td>Gastos (502)</td><td>${inCont("gas502")}</td><td>${inOtro("gastos","in-tabla")}</td><td><b>${fmt(-fGas)}</b></td></tr>`
+    + `<tr class="res"><td>Resultado del ejercicio 2026</td><td class="${cls(cRes)}">${fmt(cRes)}</td><td class="${cls(pIng+mod-pCos-OTROS.gastos)}">${fmt(pIng+mod-pCos-OTROS.gastos)}</td><td class="${cls(fRes)}">${fmt(fRes)}</td></tr>`;
+  document.getElementById("tbAjustes").innerHTML = det;
+
+  /* Cascada (arriba) = resumen del consolidado */
+  document.getElementById("pasos").innerHTML = `
+    <div class="paso"><div class="t">PyG contable (Odoo, ${SYNC.fechaTxt})</div><div class="v ${cls(cRes)}">${fmt(cRes)}</div><div class="n">lo ya registrado</div></div>
+    <div class="paso"><div class="t">+ Ingresos por registrar</div><div class="v pos">${fmt(pIng)}</div><div class="n">reconocimientos y por facturar de las POs</div></div>
+    <div class="paso ${e.moderna?'alerta':''}"><div class="t">+ Moderna (anticipo)</div><div class="v ${cls(mod)}">${fmt(mod)}</div><div class="n">${e.moderna?'⚠ entra sin costo asociado':'excluida del escenario'}</div></div>
+    <div class="paso"><div class="t">− Costos y gastos por registrar</div><div class="v neg">${fmt(-(pCos+OTROS.gastos))}</div><div class="n">activos, OC abiertas, montajes y gastos</div></div>
+    <div class="paso final"><div class="t">PyG proyectado al 31/12/2026</div><div class="v">${fmt(fRes)}</div><div class="n">${fRes<0?'cierra en pérdida':'cierra en utilidad'}</div></div>`;
+
+  /* Conciliación con el Excel */
+  const yaReg = ORIG_POS.filter(po=>!po.es1727).reduce((a,po)=>a+po.filas.filter(f=>f.odoo).reduce((b,f)=>b+(f.tipo==="ing"?1:-1)*(f.v[2026]||0),0),0);
+  document.getElementById("concil").innerHTML = `
+    <tr><td>Resultado de tu hoja "Resultado pyg"</td><td>${fmt(363946.80)}</td></tr>
+    <tr><td>− Utilidad 8/12 usada en el Excel</td><td>${fmt(-OTROS.utilidad812)}</td></tr>
+    <tr><td>+ Resultado contable real (Odoo, ${SYNC.fechaTxt})</td><td>${fmt(cRes)}</td></tr>
+    <tr><td>− Facturado y costos ya contabilizados de 1704, 1899, 1957, 1961 y 2176 (se sumaban dos veces)</td><td>${fmt(-yaReg)}</td></tr>
+    <tr class="total"><td>= Resultado con los ajustes originales del Excel y el contable actual</td><td>${fmt(363946.80-OTROS.utilidad812+cRes-yaReg)}</td></tr>`;
+
+  document.getElementById("botones").innerHTML = POS.map(p=>
+    `<button class="${p.po===poActiva?'activa':''}" onclick="verPO(${p.po})">PO ${p.po}</button>`).join("");
+  renderFicha(e);
+}
+
+function renderFicha(e){
+  const po = POS.find(p=>p.po===poActiva);
+  const r = calcular(po,e);
+  const total = r.res[2025]+r.res[2026];
+  let h = `<div class="ficha-head">
+     <div><h3>PO ${po.po} · ${po.nombre}</h3><div class="cli">${po.cliente}</div></div>
+     <div class="kpis">
+       <div class="kpi"><div class="t">Contrato (sin IVA)</div><div class="v">${fmt(po.contrato)}</div></div>
+       <div class="kpi"><div class="t">Resultado 2026</div><div class="v ${cls(r.res[2026])}">${fmt(r.res[2026])}</div></div>
+       ${po.es1727?`<div class="kpi"><div class="t">Resultado proyecto (2025+2026)</div><div class="v ${cls(total)}">${fmt(total)}</div></div>`:""}
+     </div></div>
+   <table><thead><tr><th>Concepto</th><th>2025</th><th>2026</th><th>2027</th></tr></thead><tbody>`;
+  po.filas.forEach((f,i)=>{
+    if (f.sec){
+      const t = f.sec==="Ingresos" ? "ing" : "cos";
+      h+=`<tr class="sec"><td colspan="4">${f.sec}
+          <button class="btn-mini" onclick="agregarLinea(${po.po},'${t}')">+ agregar línea</button></td></tr>`; return; }
+    const cuenta = filaCuenta(po,f,e);
+    const celda = y => `<input class="in ${f.tipo==='cos'?'in-cos':''} ${editado(po.po,i,y)&&f.v[y]!=null?'in-edit':''}"
+        value="${fmtIn(f.v[y])}" placeholder="—"
+        onfocus="this.select()" onkeydown="if(event.key==='Enter')this.blur()"
+        onchange="editarValor(${po.po},${i},${y},this.value)">`;
+    let etiqueta = f.nueva
+      ? `<input class="in-lbl" value="${f.l}" onchange="editarEtiqueta(${po.po},${i},this.value)"> <button class="btn-x" title="Quitar línea" onclick="quitarLinea(${po.po},${i})">✕</button>`
+      : f.l;
+    if (f.pend) etiqueta += '<span class="badge b-pend">por determinar</span>';
+    if (f.odoo) etiqueta += '<span class="badge b-odoo">ya en Odoo</span>';
+    else if (f.tipo!=="info" && f.v[2026]!=null) etiqueta += '<span class="badge b-ajuste">ajuste por registrar</span>';
+    if (f.opc1727 && !e.inc1727) etiqueta += '<span class="badge b-alerta">no entra en el cálculo actual</span>';
+    if (f.tipo==="info" && !f.opc1727) etiqueta += '<span class="badge" style="background:#eceff3;color:#6b7785">informativo</span>';
+    h += `<tr class="${cuenta?'':'info'}"><td>${etiqueta}</td><td>${celda(2025)}</td><td>${celda(2026)}</td><td>${celda(2027)}</td></tr>`;
+  });
+  h += `<tr class="res"><td>Potencial resultado</td>
+        <td class="${cls(r.res[2025])}">${r.res[2025]?fmt(r.res[2025]):""}</td>
+        <td class="${cls(r.res[2026])}">${fmt(r.res[2026])}</td><td></td></tr></tbody></table>`;
+  if (po.decision2176 && e.dec2176) h += `<div class="nota">Decisión 8/12 aplicada: la PO queda 100% activada, así que su efecto en 2026 es 0.</div>`;
+  const cam = cambioOdoo(po);
+  if (cam) h += `<div class="nota roja">Desde el Excel, Odoo registró ${cam}. Si eso corresponde a un ajuste de esta ficha (por ejemplo, el "por facturar" ya se facturó o una OC ya llegó), baja ese ajuste para no contarlo dos veces.</div>`;
+  po.notas.forEach(n=> h += `<div class="nota">${n}</div>`);
+  if (po.es1727 && !e.inc1727) h += `<div class="nota roja">Las filas del facturado 2026 y la reversa no entran en este cálculo (así está en el Excel). Si la "Utilidad al 8/12" no las incluye, activa el escenario de la PO 1727 arriba.</div>`;
+  document.getElementById("ficha").innerHTML = h;
+}
+
+function inOtro(k, clase="in-big"){
+  const ed = OTROS[k]!==ORIG_OTROS[k];
+  return `<input class="in ${clase} in-cos ${ed?'in-edit':''}" value="${fmtIn(OTROS[k])}" onfocus="this.select()"
+     onkeydown="if(event.key==='Enter')this.blur()" onchange="editarOtro('${k}',this.value)">`;
+}
+function inCont(k){
+  const ed = CONT[k]!==ORIG_CONT[k];
+  return `<input class="in in-tabla ${k.startsWith('ing')?'':'in-cos'} ${ed?'in-edit':''}" value="${fmtIn(CONT[k])}" onfocus="this.select()"
+     onkeydown="if(event.key==='Enter')this.blur()" onchange="editarCont('${k}',this.value)">`;
+}
+/* =========================================================
+   CONEXIÓN SUPABASE / ODOO
+   ========================================================= */
+const SB_URL = "https://wiqnfnlnsdnkxgshchjg.supabase.co";
+const SB_KEY = "sb_publishable_Rk88NYc5jpdJiTQgUKViZA_0VvpbRpE";
+let sb = null;
+try { sb = window.supabase.createClient(SB_URL, SB_KEY); } catch(_) {}
+const SYNC = { fechaTxt:"08/12/2026 (respaldo)", cargado:false };
+const ODOO_PO = {};   /* PO -> {ing, cos} real en Odoo por analítica */
+
+function estado(txt, clase){ const el=document.getElementById("syncEstado"); el.textContent=txt; el.className="sync-e "+(clase||""); }
+const fechaEc = iso => new Date(iso).toLocaleString("es-EC",{timeZone:"America/Guayaquil",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const codigoPO = nombre => { const m=String(nombre||"").match(/^\s*(?:P\s*O?\s*)?(\d{3,4})(?=\D|$)/i); return m?Number(m[1]):null; };
+
+async function sesion(){
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  const s = data?.session || null;
+  document.getElementById("loginBox").style.display = s ? "none" : "flex";
+  return s;
+}
+async function iniciarSesion(){
+  const email=document.getElementById("lgEmail").value.trim(), pass=document.getElementById("lgPass").value;
+  estado("Iniciando sesión…","run");
+  const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+  if (error){ estado("No se pudo iniciar sesión: "+error.message,"err"); return; }
+  document.getElementById("lgPass").value="";
+  await sesion(); await cargarPyG();
+}
+
+/* Lee forecast_pyg_analitico (2026) por páginas y arma el PyG contable y lo real por PO */
+async function cargarPyG(){
+  const s = await sesion();
+  if (!s){ estado("Inicia sesión para traer el PyG del sistema (por ahora se muestran los valores de respaldo del 08/12/2026).","err"); return false; }
+  estado("Leyendo el PyG contable…","run");
+  const lineas = new Map(); const porPO = {};
+  const PAG = 1000;
+  for (let desde=0; ; desde+=PAG){
+    const { data, error } = await sb.from("forecast_pyg_analitico")
+      .select("id,odoo_move_line_id,cuenta_codigo,saldo_linea,saldo_analitico,analitica_nombre")
+      .eq("anio",2026).eq("company_id",6).order("id",{ascending:true}).range(desde, desde+PAG-1);
+    if (error){ estado("Error leyendo el PyG: "+error.message,"err"); return false; }
+    for (const r of data){
+      if (!lineas.has(r.odoo_move_line_id)) lineas.set(r.odoo_move_line_id, r);
+      const po = codigoPO(r.analitica_nombre);
+      if (po && String(r.cuenta_codigo||"").startsWith("4")){ (porPO[po] ||= {ing:0,cos:0}).ing -= Number(r.saldo_analitico||0); }
+      else if (po && String(r.cuenta_codigo||"").startsWith("5")){ (porPO[po] ||= {ing:0,cos:0}).cos += Number(r.saldo_analitico||0); }
+    }
+    if (data.length < PAG) break;
+  }
+  if (!lineas.size){ estado("La tabla del PyG no devolvió datos para 2026.","err"); return false; }
+  const c = { ing401:0, ing403:0, cos501:0, gas502:0 };
+  for (const r of lineas.values()){
+    const cod=String(r.cuenta_codigo||""), v=Number(r.saldo_linea||0);
+    if (cod.startsWith("403")) c.ing403 -= v;
+    else if (cod.startsWith("4")) c.ing401 -= v;
+    else if (cod.startsWith("502") || !cod.startsWith("5")) c.gas502 += v;
+    else c.cos501 += v;
+  }
+  Object.keys(c).forEach(k=> c[k]=Math.round(c[k]*100)/100);
+  Object.assign(CONT, c); Object.assign(ORIG_CONT, c);
+  for (const k in porPO){ porPO[k].ing=Math.round(porPO[k].ing*100)/100; porPO[k].cos=Math.round(porPO[k].cos*100)/100; }
+  Object.keys(ODOO_PO).forEach(k=>delete ODOO_PO[k]); Object.assign(ODOO_PO, porPO);
+  /* las líneas "ya en Odoo" de cada PO toman el valor real del sistema */
+  POS.forEach(po=>{ const o=ODOO_PO[po.po]; po.filas.forEach(f=>{ if (f.sync) f.v[2026] = o ? o[f.sync] : 0; }); });
+  /* fecha de la última sincronización Odoo -> Supabase */
+  const { data: log } = await sb.from("forecast_sync_log").select("fin_en,estado,mensaje")
+      .eq("proceso","pyg_analitico_odoo").eq("estado","ok").order("fin_en",{ascending:false}).limit(1);
+  SYNC.fechaTxt = log?.[0]?.fin_en ? fechaEc(log[0].fin_en) : "fecha desconocida";
+  SYNC.cargado = true;
+  document.getElementById("thCont").textContent = "Contable al " + SYNC.fechaTxt;
+  estado(`✓ PyG del sistema al ${SYNC.fechaTxt} · ${lineas.size.toLocaleString("es-EC")} líneas contables`, "ok");
+  render();
+  return true;
+}
+
+/* Botón: pide a Odoo los datos frescos (función forecast-sync-odoo) y luego recarga el PyG */
+async function actualizarDesdeOdoo(){
+  const btn=document.getElementById("btnActualizar");
+  const s = await sesion();
+  if (!s){ estado("Inicia sesión primero para poder actualizar.","err"); return; }
+  btn.disabled=true; btn.textContent="⟳ Actualizando…";
+  estado("Trayendo los asientos desde Odoo… puede tardar 1 a 2 minutos, no cierres la página.","run");
+  try{
+    const r = await fetch(SB_URL+"/functions/v1/forecast-sync-odoo", { method:"POST",
+      headers:{ "Authorization":"Bearer "+s.access_token, "apikey":SB_KEY, "Content-Type":"application/json" }, body:"{}" });
+    const out = await r.json().catch(()=>({}));
+    if (r.status===409){ estado((out.error||"Ya hay una actualización en curso.")+" Se muestran los datos de la última sincronización.","run"); }
+    else if (!r.ok || out.ok===false){ estado("Odoo no respondió bien: "+(out.error||("HTTP "+r.status))+". Se muestran los datos de la última sincronización.","err"); }
+    await cargarPyG();
+  } catch(e){
+    estado("No se pudo conectar con la función de actualización ("+e.message+"). ¿La página está publicada en energyco2026.github.io?","err");
+  } finally { btn.disabled=false; btn.textContent="⟳ Actualizar desde Odoo"; }
+}
+
+/* Devuelve texto si lo real en Odoo de la PO cambió respecto al Excel original */
+function cambioOdoo(po){
+  if (!SYNC.cargado) return "";
+  const o = ORIG_POS.find(p=>p.po===po.po);
+  const partes=[];
+  ["ing","cos"].forEach(t=>{
+    const fo = o.filas.find(f=>f.sync===t), fa = po.filas.find(f=>f.sync===t);
+    if (!fo || !fa) return;
+    const d = (fa.v[2026]||0)-(fo.v[2026]||0);
+    if (Math.abs(d) >= 1000) partes.push(`${t==="ing"?"ingresos":"costos"} ${d>0?"+":""}${fmt(d)}`);
+  });
+  return partes.join(" y ");
+}
+
+function verPO(n){ poActiva=n; render(); document.getElementById("ficha").scrollIntoView({behavior:"smooth",block:"start"}); }
+["chkModerna","chk1727","chk2176"].forEach(id=>document.getElementById(id).addEventListener("change",render));
+render();
+cargarPyG();
+</script>
+</body>
+</html>
